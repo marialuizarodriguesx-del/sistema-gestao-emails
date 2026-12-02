@@ -2,8 +2,8 @@ import datetime
 import mysql.connector
 import pandas as pd
 import streamlit as st
-from persistence.database import tratar_erro_mysql
-from persistence.migracao_dao import MigracaoDAO
+from database import get_connection, tratar_erro_mysql
+from migracao_dao import MigracaoDAO
 
 st.set_page_config(page_title="Gestão de Migração de E-mails - Interlegis", layout="wide")
 dao = MigracaoDAO()
@@ -12,6 +12,37 @@ TIPOS_DNS = ["MX", "TXT", "CNAME", "A", "AAAA", "NS"]
 STATUS_CHAMADO_OPCOES = ["Aberto", "Fechado"]
 
 st.title("Sistema de Gestão de Migração de E-mails")
+
+# Verifica a conexão antes de executar as consultas de todas as abas.
+try:
+    conexao = get_connection()
+    try:
+        cursor_inicio = conexao.cursor()
+        try:
+            cursor_inicio.execute("SELECT 1 FROM vw_painel_migracoes LIMIT 0")
+            cursor_inicio.fetchall()
+        finally:
+            cursor_inicio.close()
+    finally:
+        conexao.close()
+except mysql.connector.Error as erro:
+    st.error("Não foi possível acessar o banco de dados da aplicação.")
+    st.error(tratar_erro_mysql(erro))
+    st.info("Confira o MySQL, execute 'python configurar_banco.py' e importe 'banco_inicial_corrigido.sql' caso ainda não tenha preparado o banco.")
+    st.stop()
+except (OSError, ValueError) as erro:
+    st.error(f"Erro na configuração do banco: {erro}")
+    st.info("Execute 'python configurar_banco.py' para rever as configurações.")
+    st.stop()
+
+# Exibe a confirmação após o rerun, em vez de perdê-la no redesenho da página.
+def concluir_operacao(mensagem):
+    st.session_state["ultima_operacao"] = mensagem
+    st.rerun()
+
+mensagem_pendente = st.session_state.pop("ultima_operacao", None)
+if mensagem_pendente:
+    st.success(mensagem_pendente)
 
 (
     aba_painel,
@@ -75,8 +106,7 @@ with aba_camaras:
                 else:
                     try:
                         dao.criar_camara(nome_c.strip(), mun_c.strip(), uf_c.strip(), cnpj_c.strip())
-                        st.success("Câmara cadastrada.")
-                        st.rerun()
+                        concluir_operacao("Câmara cadastrada.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
 
@@ -103,16 +133,14 @@ with aba_camaras:
                     else:
                         try:
                             dao.atualizar_camara(cid, ed_nome.strip(), ed_mun.strip(), ed_uf.strip(), ed_cnpj.strip())
-                            st.success("Câmara atualizada.")
-                            st.rerun()
+                            concluir_operacao("Câmara atualizada.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
                 if excluir_c:
                     try:
                         dao.deletar_camara(cid)
-                        st.success("Câmara excluída.")
-                        st.rerun()
+                        concluir_operacao("Câmara excluída.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
 
@@ -152,8 +180,7 @@ with aba_camaras:
                                 ct_email.strip(),
                                 mapa_cam_id[ct_cam],
                             )
-                            st.success("Contato cadastrado.")
-                            st.rerun()
+                            concluir_operacao("Contato cadastrado.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
@@ -196,16 +223,14 @@ with aba_camaras:
                                 ed_ct_email.strip(),
                                 cam_ids[cam_opcoes.index(ed_ct_cam)],
                             )
-                            st.success("Contato atualizado.")
-                            st.rerun()
+                            concluir_operacao("Contato atualizado.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
                 if excluir_ct:
                     try:
                         dao.deletar_contato(ctid)
-                        st.success("Contato excluído.")
-                        st.rerun()
+                        concluir_operacao("Contato excluído.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
 
@@ -236,8 +261,7 @@ with aba_dns:
                     else:
                         try:
                             dao.criar_dominio(d_url.strip(), d_dnssec, mapa_cam_d[d_cam])
-                            st.success("Domínio cadastrado.")
-                            st.rerun()
+                            concluir_operacao("Domínio cadastrado.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
@@ -275,16 +299,14 @@ with aba_dns:
                                 ed_d_dnssec,
                                 cam_ids[cam_opcoes.index(ed_d_cam)],
                             )
-                            st.success("Domínio atualizado.")
-                            st.rerun()
+                            concluir_operacao("Domínio atualizado.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
                 if excluir_d:
                     try:
                         dao.deletar_dominio(did)
-                        st.success("Domínio excluído.")
-                        st.rerun()
+                        concluir_operacao("Domínio excluído.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
 
@@ -316,8 +338,7 @@ with aba_dns:
                     else:
                         try:
                             dao.criar_registro_dns(r_tipo, r_valor.strip(), mapa_dom_id[r_dom])
-                            st.success("Registro DNS cadastrado.")
-                            st.rerun()
+                            concluir_operacao("Registro DNS cadastrado.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
@@ -352,16 +373,14 @@ with aba_dns:
                                 ed_r_valor.strip(),
                                 dom_ids[dom_opcoes.index(ed_r_dom)],
                             )
-                            st.success("Registro DNS atualizado.")
-                            st.rerun()
+                            concluir_operacao("Registro DNS atualizado.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
                 if excluir_r:
                     try:
                         dao.deletar_registro_dns(rid)
-                        st.success("Registro DNS excluído.")
-                        st.rerun()
+                        concluir_operacao("Registro DNS excluído.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
 
@@ -415,10 +434,11 @@ with aba_processos:
                             mapa_p[p_sel],
                             mapa_s[s_sel],
                         )
-                        st.success("Processo criado.")
-                        st.rerun()
+                        concluir_operacao("Processo criado.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
+                    except ValueError as e:
+                        st.warning(str(e))
 
     with col_sp:
         st.markdown("#### Atualizar Status via Stored Procedure")
@@ -445,8 +465,7 @@ with aba_processos:
                             st_ids[st_opcoes.index(novo_st)],
                             nova_obs.strip() or None,
                         )
-                        st.success("Procedure executada com sucesso.")
-                        st.rerun()
+                        concluir_operacao("Procedure executada com sucesso.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
 
@@ -515,16 +534,16 @@ with aba_processos:
                         prov_ids[prov_opcoes.index(ed_p_prov)],
                         st_ids[st_opcoes.index(ed_p_st)],
                     )
-                    st.success("Processo atualizado.")
-                    st.rerun()
+                    concluir_operacao("Processo atualizado.")
                 except mysql.connector.Error as e:
                     st.error(tratar_erro_mysql(e))
+                except ValueError as e:
+                    st.warning(str(e))
 
             if excluir_p:
                 try:
                     dao.deletar_processo(pid)
-                    st.success("Processo excluído.")
-                    st.rerun()
+                    concluir_operacao("Processo excluído.")
                 except mysql.connector.Error as e:
                     st.error(tratar_erro_mysql(e))
 
@@ -570,8 +589,7 @@ with aba_chamados:
                                 mapa_proc_ch[p_ch],
                                 tec_ids[tec_opcoes.index(t_ch)],
                             )
-                            st.success("Chamado registrado.")
-                            st.rerun()
+                            concluir_operacao("Chamado registrado.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
@@ -618,16 +636,14 @@ with aba_chamados:
                                 proc_ids[proc_opcoes.index(ed_ch_proc)],
                                 tec_ids[tec_opcoes.index(ed_ch_tec)],
                             )
-                            st.success("Chamado atualizado.")
-                            st.rerun()
+                            concluir_operacao("Chamado atualizado.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
                 if excluir_ch:
                     try:
                         dao.deletar_chamado(chid)
-                        st.success("Chamado excluído.")
-                        st.rerun()
+                        concluir_operacao("Chamado excluído.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
 
@@ -652,8 +668,7 @@ with aba_chamados:
                 else:
                     try:
                         dao.criar_tecnico(t_nome.strip(), t_mat.strip(), t_email.strip())
-                        st.success("Técnico cadastrado.")
-                        st.rerun()
+                        concluir_operacao("Técnico cadastrado.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
 
@@ -679,16 +694,14 @@ with aba_chamados:
                     else:
                         try:
                             dao.atualizar_tecnico(tid, ed_t_nome.strip(), ed_t_mat.strip(), ed_t_email.strip())
-                            st.success("Técnico atualizado.")
-                            st.rerun()
+                            concluir_operacao("Técnico atualizado.")
                         except mysql.connector.Error as e:
                             st.error(tratar_erro_mysql(e))
 
                 if excluir_t:
                     try:
                         dao.deletar_tecnico(tid)
-                        st.success("Técnico excluído.")
-                        st.rerun()
+                        concluir_operacao("Técnico excluído.")
                     except mysql.connector.Error as e:
                         st.error(tratar_erro_mysql(e))
 
@@ -713,6 +726,8 @@ with aba_oficios:
                         conteudo = arquivo.read()
                         if not conteudo:
                             st.warning("O arquivo PDF selecionado está vazio.")
+                        elif not conteudo.startswith(b"%PDF-"):
+                            st.warning("O arquivo selecionado não possui a assinatura de um PDF válido.")
                         else:
                             try:
                                 dao.inserir_oficio_pdf(
@@ -720,8 +735,7 @@ with aba_oficios:
                                     conteudo,
                                     mapa_proc_of[proc_pdf],
                                 )
-                                st.success("PDF armazenado no MySQL.")
-                                st.rerun()
+                                concluir_operacao("PDF armazenado no MySQL.")
                             except mysql.connector.Error as e:
                                 st.error(tratar_erro_mysql(e))
 
@@ -747,8 +761,7 @@ with aba_oficios:
             if st.button("Excluir Ofício Selecionado", key="btn_del_oficio"):
                 try:
                     dao.deletar_oficio(of_id)
-                    st.success("Ofício excluído.")
-                    st.rerun()
+                    concluir_operacao("Ofício excluído.")
                 except mysql.connector.Error as e:
                     st.error(tratar_erro_mysql(e))
 
