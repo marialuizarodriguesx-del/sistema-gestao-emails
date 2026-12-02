@@ -1,14 +1,36 @@
+import json
+import os
+from pathlib import Path
+
 import mysql.connector
 
 
+ARQUIVO_CONFIG = Path(__file__).resolve().parent / "config_db.json"
+
+
+def carregar_configuracao():
+    config = {}
+    if ARQUIVO_CONFIG.is_file():
+        try:
+            config = json.loads(ARQUIVO_CONFIG.read_text(encoding="utf-8"))
+        except (ValueError, OSError) as erro:
+            raise ValueError(f"config_db.json inválido: {erro}") from erro
+    try:
+        porta = int(os.environ.get("MYSQL_PORT", config.get("port", 3306)))
+    except (TypeError, ValueError) as erro:
+        raise ValueError("Porta MySQL inválida (deve ser um número).") from erro
+    return {
+        "host": os.environ.get("MYSQL_HOST", config.get("host", "localhost")),
+        "port": porta,
+        "user": os.environ.get("MYSQL_USER", config.get("user", "root")),
+        "password": os.environ.get("MYSQL_PASSWORD", config.get("password", "")),
+        "database": os.environ.get("MYSQL_DATABASE", config.get("database", "sistema_migracao")),
+        "connection_timeout": 5,
+    }
+
+
 def get_connection():
-    return mysql.connector.connect(
-        host="localhost",
-        port=3306,
-        user="root",
-        password="sua_senha",
-        database="sistema_migracao",
-    )
+    return mysql.connector.connect(**carregar_configuracao())
 
 
 def tratar_erro_mysql(erro):
@@ -58,3 +80,4 @@ def tratar_erro_mysql(erro):
         return f"Violação de restrição CHECK (Erro 3819): {mensagem}"
 
     return f"Erro no MySQL ({codigo}): {mensagem}"
+
