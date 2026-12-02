@@ -1,4 +1,4 @@
-from persistence.database import get_connection
+from database import get_connection
 
 
 class MigracaoDAO:
@@ -290,10 +290,20 @@ class MigracaoDAO:
             cursor.close()
             conn.close()
 
+    @staticmethod
+    def _validar_contato_da_camara(cursor, id_camara, id_contato):
+        cursor.execute(
+            "SELECT 1 FROM contato_institucional WHERE ID = %s AND ID_Camara = %s",
+            (id_contato, id_camara),
+        )
+        if cursor.fetchone() is None:
+            raise ValueError("O contato solicitante deve pertencer à câmara selecionada.")
+
     def criar_processo(self, data_inicio, data_conclusao, observacoes, id_camara, id_contato, id_provedor, id_status):
         conn = get_connection()
         cursor = conn.cursor()
         try:
+            self._validar_contato_da_camara(cursor, id_camara, id_contato)
             query = """
                 INSERT INTO processo_migracao
                     (Data_Inicio, Data_Conclusao, Observacoes, ID_Camara, ID_Contato, ID_Provedor, ID_Status)
@@ -322,6 +332,7 @@ class MigracaoDAO:
         conn = get_connection()
         cursor = conn.cursor()
         try:
+            self._validar_contato_da_camara(cursor, id_camara, id_contato)
             query = """
                 UPDATE processo_migracao
                 SET Data_Inicio = %s,
